@@ -17,7 +17,14 @@
 - [x] **Milestone 5.8 — StorageAdapter boundary & Tauri 2 architecture docs** (`src/storage/adapter.ts`, `src/storage/webAdapter.ts`, `docs/ARCHITECTURE.md`)
 - [x] **Milestone 5.9 — Automated structural tests & CI workflow** (`tests/core.test.mjs`, `.github/workflows/ci.yml` with `web-checks` and `windows-desktop-build` jobs)
 - [x] **Milestone 5.95 — Minimal Tauri 2 desktop shell scaffold** (`src-tauri/Cargo.toml`, `build.rs`, `tauri.conf.json`, `capabilities/default.json`, `src/main.rs`, `src/lib.rs`)
-- [ ] **Milestone 6 — Verify Tauri 2 Windows CI build & pixel screenshot audit** (Blocked locally in this Linux sandbox by missing Rust/Cargo, WebView2, Playwright/Chromium, and Windows build tools; push branch to trigger `windows-desktop-build` on GitHub Actions)
+- [x] **Milestone 6a — First real Tauri 2 Windows desktop build in CI** (GitHub Actions run `52195589733` — BOTH `web-checks` and `windows-desktop-build` passed; unsigned `.exe`/`.msi` uploaded as `lumen-study-windows-desktop-unsigned`)
+- [ ] **Milestone 6b — Windows 10/11 runtime smoke test & pixel screenshot audit** (Pending user testing on Windows 10/11 + Playwright/Chromium visual QA matrix in `artifacts/ui/`)
+
+## Verification History
+- **GitHub Actions CI Run `52195589733`** (`https://github.com/maroX1245/flexcil/actions/runs/52195589733`, commit `0a2f50c` on `arena/4d8ead23-flexcil`):
+  - `web-checks` (`ubuntu-latest`) — **Passed in 14s** (artifact: `lumen-study-web-dist`)
+  - `windows-desktop-build` (`windows-latest`) — **Passed in 6m17s** (artifact: `lumen-study-windows-desktop-unsigned`, unsigned NSIS `.exe` and MSI `.msi` installers)
+- **Fix applied between run `52194967542` (failed) and `52195589733` (passed):** Added original `src-tauri/icons/icon.ico` and `src-tauri/icons/icon.png` and referenced them in `src-tauri/tauri.conf.json`.
 
 ## Verification History
 - `npm ci` — **Passed** (`0` vulnerabilities, 73 packages)

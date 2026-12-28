@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { Stroke, StrokePoint, ToolId, ToolSettings } from '../types/models';
 
 interface StrokeSurfaceProps {
@@ -53,17 +53,30 @@ function strokeHitTest(stroke: Stroke, nx: number, ny: number, threshold: number
   return false;
 }
 
-function pointsToPathD(points: StrokePoint[], width: number, height: number): string {
+/**
+ * Smooth quadratic Bézier path builder using midpoint interpolation.
+ * Eliminates jagged straight segments for silky, professional ink feel.
+ */
+function pointsToSmoothPathD(points: StrokePoint[], width: number, height: number): string {
   if (points.length === 0) return '';
   if (points.length === 1) {
     const x = points[0].x * width;
     const y = points[0].y * height;
     return `M ${x} ${y} L ${x + 0.1} ${y + 0.1}`;
   }
-  let d = `M ${points[0].x * width} ${points[0].y * height}`;
-  for (let i = 1; i < points.length; i++) {
-    d += ` L ${points[i].x * width} ${points[i].y * height}`;
+  if (points.length === 2) {
+    return `M ${points[0].x * width} ${points[0].y * height} L ${points[1].x * width} ${points[1].y * height}`;
   }
+  let d = `M ${points[0].x * width} ${points[0].y * height}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const cx = points[i].x * width;
+    const cy = points[i].y * height;
+    const mx = ((points[i].x + points[i + 1].x) * 0.5) * width;
+    const my = ((points[i].y + points[i + 1].y) * 0.5) * height;
+    d += ` Q ${cx} ${cy}, ${mx} ${my}`;
+  }
+  const last = points[points.length - 1];
+  d += ` L ${last.x * width} ${last.y * height}`;
   return d;
 }
 
@@ -94,6 +107,141 @@ function getStrokeBounds(stroke: Stroke) {
   return { minX, minY, maxX, maxY };
 }
 
+type RenderableStroke = {
+  id: string;
+  tool: Stroke['tool'];
+  color: string;
+  size: number;
+  opacity: number;
+  points: StrokePoint[];
+};
+
+const StrokeItem = memo(function StrokeItem({
+  stroke,
+  width,
+  height,
+}: {
+  stroke: RenderableStroke;
+  width: number;
+  height: number;
+}) {
+  if (stroke.tool === 'shape' && stroke.points.length >= 2) {
+    const a = stroke.points[0];
+    const b = stroke.points[stroke.points.length - 1];
+    const x = Math.min(a.x, b.x) * width;
+    const y = Math.min(a.y, b.y) * height;
+    const w = Math.abs(b.x - a.x) * width;
+    const h = Math.abs(b.y - a.y) * height;
+    return (
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        fill="none"
+        stroke={stroke.color}
+        strokeWidth={stroke.size}
+        strokeOpacity={stroke.opacity}
+        rx={3}
+      />
+    );
+  }
+
+  const d = pointsToSmoothPathD(stroke.points, width, height);
+
+  if (stroke.tool === 'pencil') {
+    return (
+      <g style={{ opacity: stroke.opacity * 0.92 }}>
+        <path
+          d={d}
+          fill="none"
+          stroke={stroke.color}
+          strokeWidth={stroke.size}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          filter="url(#lumen-pencil-texture)"
+        />
+        <path
+          d={d}
+          fill="none"
+          stroke={stroke.color}
+          strokeWidth={Math.max(0.8, stroke.size * 0.45)}
+          strokeOpacity={0.35}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    );
+  }
+
+  if (stroke.tool === 'brush') {
+    return (
+      <g>
+        <path
+          d={d}
+          fill="none"
+          stroke={stroke.color}
+          strokeWidth={stroke.size * 1.15}
+          strokeOpacity={stroke.opacity * 0.28}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d={d}
+          fill="none"
+          stroke={stroke.color}
+          strokeWidth={stroke.size * 0.85}
+          strokeOpacity={stroke.opacity}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    );
+  }
+
+  if (stroke.tool === 'highlighter') {
+    return (
+      <path
+        d={d}
+        fill="none"
+        stroke={stroke.color}
+        strokeWidth={stroke.size}
+        strokeOpacity={stroke.opacity}
+        strokeLinecap="butt"
+        strokeLinejoin="round"
+        style={{ mixBlendMode: 'multiply' }}
+      />
+    );
+  }
+
+  if (stroke.tool === 'fountain') {
+    return (
+      <path
+        d={d}
+        fill="none"
+        stroke={stroke.color}
+        strokeWidth={stroke.size}
+        strokeOpacity={stroke.opacity}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    );
+  }
+
+  // Ballpoint & default
+  return (
+    <path
+      d={d}
+      fill="none"
+      stroke={stroke.color}
+      strokeWidth={stroke.size}
+      strokeOpacity={stroke.opacity}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  );
+});
+
 export function StrokeSurface({
   strokes,
   activeTool,
@@ -112,9 +260,10 @@ export function StrokeSurface({
   const isDrawingRef = useRef(false);
   const isMovingRef = useRef(false);
   const lastMovePtRef = useRef<StrokePoint | null>(null);
+  const draftPointsRef = useRef<StrokePoint[]>([]);
+  const rafRef = useRef<number | null>(null);
   const laserIdRef = useRef(0);
 
-  // Clear selection when leaving lasso tool
   useEffect(() => {
     if (activeTool !== 'lasso') {
       setSelectedIds([]);
@@ -122,7 +271,6 @@ export function StrokeSurface({
     }
   }, [activeTool]);
 
-  // Track SVG container pixel size so strokes scale crisply
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -138,13 +286,12 @@ export function StrokeSurface({
     return () => ro.disconnect();
   }, []);
 
-  // Fade out transient laser trails
   useEffect(() => {
     if (laserTrails.length === 0) return;
     const timer = window.setInterval(() => {
       const now = Date.now();
-      setLaserTrails((prev) => prev.filter((t) => now - t.createdAt < 1100));
-    }, 60);
+      setLaserTrails((prev) => prev.filter((t) => now - t.createdAt < 950));
+    }, 50);
     return () => window.clearInterval(timer);
   }, [laserTrails.length]);
 
@@ -157,6 +304,14 @@ export function StrokeSurface({
       y: Math.max(0, Math.min(1, (clientY - rect.top) / (rect.height || 1))),
       t: Date.now(),
     };
+  }, []);
+
+  const scheduleDraftFlush = useCallback(() => {
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      setDraftPoints([...draftPointsRef.current]);
+    });
   }, []);
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -191,6 +346,7 @@ export function StrokeSurface({
       }
       setSelectedIds([]);
       isDrawingRef.current = true;
+      draftPointsRef.current = [pt];
       setDraftPoints([pt]);
       return;
     }
@@ -213,6 +369,7 @@ export function StrokeSurface({
       return;
     }
 
+    draftPointsRef.current = [pt];
     setDraftPoints([pt]);
   };
 
@@ -248,13 +405,24 @@ export function StrokeSurface({
     }
 
     if (activeTool === 'shape') {
-      setDraftPoints((prev) => (prev ? [prev[0], pt] : [pt]));
+      const first = draftPointsRef.current[0] ?? pt;
+      draftPointsRef.current = [first, pt];
     } else {
-      setDraftPoints((prev) => (prev ? [...prev, pt] : [pt]));
+      const prevLast = draftPointsRef.current[draftPointsRef.current.length - 1];
+      // Lightweight distance filter to avoid redundant micro-points
+      if (prevLast && Math.hypot(pt.x - prevLast.x, pt.y - prevLast.y) < 0.0012) {
+        return;
+      }
+      draftPointsRef.current.push(pt);
     }
+    scheduleDraftFlush();
   };
 
   const finishStroke = () => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
     if (isMovingRef.current) {
       isMovingRef.current = false;
       lastMovePtRef.current = null;
@@ -263,16 +431,19 @@ export function StrokeSurface({
     if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
 
-    if (activeTool === 'lasso' && draftPoints && draftPoints.length >= 3) {
+    const pts = draftPointsRef.current;
+    draftPointsRef.current = [];
+    setDraftPoints(null);
+
+    if (activeTool === 'lasso' && pts.length >= 3) {
       const hitIds = strokes
-        .filter((s) => s.points.some((p) => pointInPolygon(p.x, p.y, draftPoints)))
+        .filter((s) => s.points.some((p) => pointInPolygon(p.x, p.y, pts)))
         .map((s) => s.id);
       setSelectedIds(hitIds);
-      setDraftPoints(null);
       return;
     }
 
-    if (activeTool !== 'eraser' && activeTool !== 'laser' && activeTool !== 'lasso' && draftPoints && draftPoints.length > 0) {
+    if (activeTool !== 'eraser' && activeTool !== 'laser' && activeTool !== 'lasso' && pts.length > 0) {
       const validTool = activeTool as Stroke['tool'];
       const stroke: Stroke = {
         id: `stk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -280,50 +451,11 @@ export function StrokeSurface({
         color: toolSettings.color,
         size: toolSettings.size,
         opacity: toolSettings.opacity,
-        points: draftPoints,
+        points: pts,
         createdAt: Date.now(),
       };
       onAddStroke(stroke);
     }
-    setDraftPoints(null);
-  };
-
-  const renderStroke = (stroke: Stroke | { id: string; tool: Stroke['tool']; color: string; size: number; opacity: number; points: StrokePoint[] }) => {
-    if (stroke.tool === 'shape' && stroke.points.length >= 2) {
-      const a = stroke.points[0];
-      const b = stroke.points[stroke.points.length - 1];
-      const x = Math.min(a.x, b.x) * size.width;
-      const y = Math.min(a.y, b.y) * size.height;
-      const w = Math.abs(b.x - a.x) * size.width;
-      const h = Math.abs(b.y - a.y) * size.height;
-      return (
-        <rect
-          key={stroke.id}
-          x={x}
-          y={y}
-          width={w}
-          height={h}
-          fill="none"
-          stroke={stroke.color}
-          strokeWidth={stroke.size}
-          strokeOpacity={stroke.opacity}
-          rx={2}
-        />
-      );
-    }
-    return (
-      <path
-        key={stroke.id}
-        d={pointsToPathD(stroke.points, size.width, size.height)}
-        fill="none"
-        stroke={stroke.color}
-        strokeWidth={stroke.size}
-        strokeOpacity={stroke.opacity}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        style={stroke.tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined}
-      />
-    );
   };
 
   return (
@@ -332,13 +464,7 @@ export function StrokeSurface({
       className={className}
       style={{
         pointerEvents: interactive ? 'auto' : 'none',
-        cursor: !interactive
-          ? 'default'
-          : activeTool === 'eraser'
-            ? 'cell'
-            : activeTool === 'laser'
-              ? 'crosshair'
-              : 'crosshair',
+        cursor: !interactive ? 'default' : activeTool === 'eraser' ? 'cell' : 'crosshair',
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -346,7 +472,17 @@ export function StrokeSurface({
       onPointerCancel={finishStroke}
       aria-label="Annotation drawing layer"
     >
-      {strokes.map(renderStroke)}
+      <defs>
+        <filter id="lumen-pencil-texture" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.95" numOctaves="2" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.2" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </defs>
+
+      {strokes.map((s) => (
+        <StrokeItem key={s.id} stroke={s} width={size.width} height={size.height} />
+      ))}
+
       {selectedIds.length > 0 && (() => {
         const selectedStrokes = strokes.filter((s) => selectedIds.includes(s.id));
         if (selectedStrokes.length === 0) return null;
@@ -377,31 +513,45 @@ export function StrokeSurface({
           />
         );
       })()}
+
       {draftPoints && activeTool === 'lasso' && (
         <path
-          d={`${pointsToPathD(draftPoints, size.width, size.height)} Z`}
+          d={`${pointsToSmoothPathD(draftPoints, size.width, size.height)} Z`}
           fill="rgba(83, 105, 216, 0.1)"
           stroke="#5369d8"
           strokeWidth={1.5}
           strokeDasharray="4 4"
         />
       )}
-      {draftPoints && activeTool !== 'eraser' && activeTool !== 'laser' && activeTool !== 'lasso' && activeTool !== 'select' && activeTool !== 'text' && activeTool !== 'image' &&
-        renderStroke({
-          id: 'draft',
-          tool: activeTool,
-          color: toolSettings.color,
-          size: toolSettings.size,
-          opacity: toolSettings.opacity,
-          points: draftPoints,
-        })}
+
+      {draftPoints &&
+        activeTool !== 'eraser' &&
+        activeTool !== 'laser' &&
+        activeTool !== 'lasso' &&
+        activeTool !== 'select' &&
+        activeTool !== 'text' &&
+        activeTool !== 'image' && (
+          <StrokeItem
+            stroke={{
+              id: 'draft',
+              tool: activeTool,
+              color: toolSettings.color,
+              size: toolSettings.size,
+              opacity: toolSettings.opacity,
+              points: draftPoints,
+            }}
+            width={size.width}
+            height={size.height}
+          />
+        )}
+
       {laserTrails.map((trail) => {
         const age = Date.now() - trail.createdAt;
-        const opacity = Math.max(0, 1 - age / 1100);
+        const opacity = Math.max(0, 1 - age / 950);
         return (
           <path
             key={trail.id}
-            d={pointsToPathD(trail.points, size.width, size.height)}
+            d={pointsToSmoothPathD(trail.points, size.width, size.height)}
             fill="none"
             stroke={trail.color}
             strokeWidth={trail.size}
