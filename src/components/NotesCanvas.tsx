@@ -32,8 +32,8 @@ export function NotesCanvas({
   return (
     <section className="pane notes-pane" aria-label="Study notes canvas">
       <div className="pane-meta-header">
-        <span>Notes / {documentTitle}</span>
-        <span>Page {currentPage}</span>
+        <span className="pane-meta-title" title={documentTitle}>Notes / {documentTitle}</span>
+        <span className="pane-meta-page">Page {currentPage}</span>
       </div>
       <div className="notes-stage">
         <textarea
