@@ -1,0 +1,79 @@
+/* Lumen Study Design Tokens */
+:root {
+  /* Brand & Accent */
+  --accent-indigo: #5369d8;
+  --accent-indigo-hover: #4459c7;
+  --accent-indigo-soft: #eef1ff;
+  --accent-indigo-border: rgba(83, 105, 216, 0.45);
+
+  /* Dark Chrome (Top Bar, Tool Shelf, Left Rail) */
+  --chrome-bg: #1e2430;
+  --chrome-bg-elevated: #262e3d;
+  --chrome-bg-shelf: #232a38;
+  --chrome-border: #323b4d;
+  --chrome-text: #eef1f6;
+  --chrome-text-muted: #9aa5b8;
+  --chrome-hover: rgba(255, 255, 255, 0.08);
+  --chrome-active: rgba(83, 105, 216, 0.28);
+
+  /* Notes Canvas (Dark Study Grid by default) */
+  --notes-bg: #1f252e;
+  --notes-grid: rgba(255, 255, 255, 0.055);
+  --notes-text: #e6ebf2;
+  --notes-text-muted: #8b95a7;
+  --notes-rule: rgba(255, 255, 255, 0.1);
+
+  /* Reading Canvas (Light neutral) */
+  --canvas-bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-muted: #f8f9fb;
+  --text-primary: #28364a;
+  --text-secondary: #5a6779;
+  --border-light: #e2e6ec;
+
+  /* Status */
+  --status-success: #2f9e8f;
+  --status-success-bg: rgba(47, 158, 143, 0.16);
+  --status-warning: #d9902b;
+  --status-warning-bg: rgba(217, 144, 43, 0.16);
+  --status-danger: #d94f5c;
+  --status-danger-bg: rgba(217, 79, 92, 0.16);
+
+  /* Spacing scale (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Layout dimensions */
+  --topbar-height: 44px;
+  --toolshelf-height: 68px;
+  --rail-width: 48px;
+  --rail-width-expanded: 220px;
+  --divider-width: 6px;
+  --tool-btn-height: 58px;
+  --tool-btn-min-width: 54px;
+  --icon-size: 22px;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* Typography */
+  --font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --font-mono: 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Transitions */
+  --transition-fast: 140ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-fast: 0ms;
+  }
+}
